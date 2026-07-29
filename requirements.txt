@@ -1,0 +1,5 @@
+pynput==1.7.7
+Pillow>=10.0,<12
+qrcode[pil]==7.4.2
+pyobjc-framework-ApplicationServices==10.3.2; sys_platform == "darwin"
+pyobjc-framework-CoreText==10.3.2; sys_platform == "darwin"

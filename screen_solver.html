@@ -1,0 +1,1521 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>AI测评助手</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='2' y='2' width='36' height='36' rx='10' fill='%23147d64'/%3E%3Crect x='9' y='9' width='22' height='16' rx='3' fill='%23ffffff'/%3E%3Cpath d='M13.5 21.5 17 14.5l3.5 7' stroke='%23147d64' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3Cpath d='M14.6 19.3h4.8' stroke='%23147d64' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M24 14.5v7' stroke='%23147d64' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M12 30.5l4.2 4.2 8-8' stroke='%23ffffff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23147d64'/%3E%3Crect x='9' y='9' width='22' height='16' rx='3' fill='%23ffffff'/%3E%3Cpath d='M12 30.5l4.2 4.2 8-8' stroke='%23ffffff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="apple-mobile-web-app-title" content="AI测评助手">
+  <style>
+    :root {
+      --bg: #f5f6f7;
+      --surface: #ffffff;
+      --text: #17191c;
+      --muted: #687078;
+      --border: #d9dde1;
+      --accent: #147d64;
+      --accent-soft: #e7f4f0;
+      --warn: #9a6700;
+      --warn-soft: #fff4d6;
+      --danger: #b42318;
+      --danger-soft: #fef0ee;
+      --shadow: 0 1px 2px rgba(23, 25, 28, 0.05);
+    }
+
+    * { box-sizing: border-box; }
+
+    [hidden] { display: none !important; }
+
+    html, body {
+      min-height: 100%;
+      overflow-x: hidden;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    button, input { font: inherit; }
+
+    body.mobile-client {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    body.mobile-client .capture-button { display: none; }
+    body.mobile-client img { -webkit-user-drag: none; user-drag: none; }
+    body[data-view="instructions"] .control-bar,
+    body[data-view="instructions"] .capture-button { display: none; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+    }
+
+    .topbar-inner {
+      width: min(1440px, 100%);
+      min-height: 60px;
+      margin: 0 auto;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .brand {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 17px;
+      font-weight: 650;
+    }
+
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      flex: 0 0 auto;
+      display: block;
+    }
+
+    .status {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--muted);
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: #9ba2a9;
+    }
+
+    .status-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    body[data-status="capturing"] .status-dot,
+    body[data-status="queued"] .status-dot,
+    body[data-status="sending"] .status-dot,
+    body[data-status="solving"] .status-dot {
+      background: var(--warn);
+      box-shadow: 0 0 0 4px var(--warn-soft);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+
+    body[data-status="complete"] .status-dot {
+      background: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-soft);
+    }
+
+    body[data-status="error"] .status-dot {
+      background: var(--danger);
+      box-shadow: 0 0 0 4px var(--danger-soft);
+    }
+
+    @keyframes pulse {
+      50% { opacity: 0.45; }
+    }
+
+    .model-control {
+      flex: 0 0 auto;
+      display: grid;
+      gap: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .control-bar {
+      border-bottom: 1px solid var(--border);
+      background: #fbfcfc;
+    }
+
+    .control-bar-inner {
+      width: min(1440px, 100%);
+      margin: 0 auto;
+      padding: 10px 20px;
+      display: flex;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .control-label {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .control-hint {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 400;
+    }
+
+    .model-select {
+      width: 170px;
+      height: 36px;
+      padding: 0 30px 0 10px;
+      border: 1px solid #c5cbd1;
+      border-radius: 5px;
+      background: #fff;
+      color: var(--text);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .model-select:disabled { cursor: wait; opacity: 0.6; }
+
+    .model-picker { position: relative; }
+
+    .model-picker-toggle {
+      width: 210px;
+      min-height: 36px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border: 1px solid #c5cbd1;
+      border-radius: 5px;
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .model-picker-toggle:disabled { cursor: wait; opacity: 0.6; }
+    .model-picker-arrow { color: var(--muted); font-size: 11px; }
+
+    .model-picker-value {
+      min-width: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .model-picker-list {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      z-index: 30;
+      width: 240px;
+      max-height: 320px;
+      margin: 0;
+      padding: 4px;
+      overflow-y: auto;
+      list-style: none;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      box-shadow: 0 6px 18px rgba(23, 25, 28, 0.12);
+    }
+
+    .model-picker-option {
+      min-height: 32px;
+      padding: 5px 8px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .model-picker-option:hover { background: #f0f3f5; }
+    .model-picker-option[aria-selected="true"] { background: var(--accent-soft); font-weight: 650; }
+
+    .recommend-tag {
+      flex: 0 0 auto;
+      padding: 0 6px;
+      border: 1px solid #e3a19d;
+      border-radius: 4px;
+      background: #fdeeed;
+      color: #a52a25;
+      font-size: 11px;
+      line-height: 18px;
+      white-space: nowrap;
+    }
+
+    .trigger-mode-select { width: 178px; }
+
+    .capture-button {
+      flex: 0 0 auto;
+      min-height: 38px;
+      padding: 7px 14px;
+      border: 1px solid #1b1e21;
+      border-radius: 6px;
+      background: #1b1e21;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .capture-button:hover { background: #34383d; }
+    .capture-button:disabled { cursor: not-allowed; opacity: 0.5; }
+
+    .mobile-share {
+      min-height: 104px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      border-bottom: 1px solid var(--border);
+      background: #f8faf9;
+    }
+
+    .mobile-qr {
+      width: 82px;
+      height: 82px;
+      flex: 0 0 auto;
+      border: 1px solid var(--border);
+      background: #fff;
+      image-rendering: pixelated;
+    }
+
+    .mobile-share-copy {
+      display: grid;
+      gap: 2px;
+    }
+
+    .mobile-share-copy strong { font-size: 14px; }
+    .mobile-share-copy span { color: var(--muted); font-size: 12px; }
+
+    .primary-nav {
+      width: min(1440px, 100%);
+      margin: 0 auto;
+      padding: 0 20px;
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      background: #fff;
+    }
+
+    .primary-tab {
+      min-height: 42px;
+      padding: 0 16px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font: inherit;
+      font-size: 14px;
+    }
+
+    .primary-tab.active {
+      border-bottom-color: var(--accent);
+      color: var(--text);
+      font-weight: 650;
+    }
+
+    main {
+      width: min(1440px, 100%);
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: minmax(320px, 0.85fr) minmax(420px, 1.15fr);
+      gap: 16px;
+    }
+
+    .panel {
+      min-width: 0;
+      min-height: calc(100vh - 101px);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+
+    .panel-header {
+      height: 48px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+
+    .panel-meta {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .panel-meta > span { white-space: nowrap; }
+    .task-action-status,
+    .stop-current-task,
+    .retry-current-task { white-space: nowrap; }
+
+    .task-tabs {
+      min-height: 45px;
+      padding: 7px 10px;
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      align-items: center;
+      gap: 7px;
+      overflow: visible;
+      border-bottom: 1px solid var(--border);
+      background: #f7f9fa;
+      scrollbar-width: thin;
+    }
+
+    .task-tab {
+      min-width: 0;
+      width: 100%;
+      height: 30px;
+      padding: 0;
+      display: inline-flex;
+      align-items: stretch;
+      border: 1px solid #cbd2d8;
+      border-radius: 5px;
+      background: #fff;
+      color: #444c54;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+
+    .task-tab.active {
+      box-shadow: 0 0 0 2px rgba(20, 125, 100, 0.28);
+    }
+
+    .task-tab[data-status="capturing"],
+    .task-tab[data-status="queued"],
+    .task-tab[data-status="solving"] {
+      border-color: #d98d87;
+      background: #f9d8d5;
+      color: #6b211d;
+    }
+
+    .task-tab[data-status="complete"] {
+      border-color: #258a6e;
+      background: #86d8bd;
+      color: #053d31;
+    }
+
+    .task-tab[data-status="error"],
+    .task-tab[data-status="cancelled"] {
+      border-color: #aeb6bd;
+      background: #d9dde1;
+      color: #41484f;
+    }
+
+    .task-tab-main {
+      min-width: 0;
+      width: 100%;
+      padding: 0 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 0;
+      border-radius: inherit;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .task-actions {
+      min-height: 44px;
+      padding: 7px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      background: #fff;
+    }
+
+    .task-action-status { color: var(--muted); font-size: 12px; }
+    .task-action-buttons { display: inline-flex; gap: 8px; }
+
+    .stop-current-task,
+    .retry-current-task {
+      min-height: 30px;
+      padding: 4px 11px;
+      border: 1px solid #d29c98;
+      border-radius: 5px;
+      background: #fff7f6;
+      color: #8c2b25;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .stop-current-task:hover { background: #ffe9e6; }
+    .retry-current-task {
+      border-color: #9bc8bb;
+      background: #f0fbf7;
+      color: #075b46;
+    }
+    .retry-current-task:hover { background: #ddf4ec; }
+    .stop-current-task:disabled,
+    .retry-current-task:disabled { cursor: default; opacity: 0.4; }
+
+    .task-tab-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #9ba2a9;
+    }
+
+    .task-tab[data-status="capturing"] .task-tab-dot,
+    .task-tab[data-status="queued"] .task-tab-dot,
+    .task-tab[data-status="solving"] .task-tab-dot { background: var(--warn); }
+    .task-tab[data-status="complete"] .task-tab-dot { background: #20a47c; }
+    .task-tab[data-status="error"] .task-tab-dot { background: var(--danger); }
+    .task-tab[data-status="cancelled"] .task-tab-dot { background: #8b949c; }
+
+    .screenshot-area {
+      min-height: calc(100vh - 254px);
+      padding: 12px;
+      display: grid;
+      place-items: center;
+      background: #eceff1;
+    }
+
+    .screenshot {
+      display: none;
+      max-width: 100%;
+      max-height: calc(100vh - 280px);
+      object-fit: contain;
+      border: 1px solid #c8cdd2;
+      background: #fff;
+    }
+
+    .screenshot.visible { display: block; }
+
+    .empty {
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .answer-wrap {
+      min-height: calc(100vh - 195px);
+      padding: 18px 20px 28px;
+    }
+
+    .task-time {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      font-weight: 650;
+    }
+
+    .task-model {
+      color: #075b46;
+      font-weight: 650;
+    }
+
+    .answer {
+      margin: 0;
+      min-height: 10rem;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: inherit;
+      line-height: 1.75;
+    }
+
+    .answer.placeholder { color: var(--muted); }
+    .answer.hidden { display: none; }
+
+    .loading-panel {
+      display: none;
+      min-height: 170px;
+      padding: 18px 16px;
+      border: 1px solid #d9e3eb;
+      border-radius: 6px;
+      background: #f8fbfd;
+    }
+
+    .loading-panel.visible { display: block; }
+
+    .loading-message {
+      margin-bottom: 18px;
+      color: #245b82;
+      font-size: 15px;
+      font-weight: 650;
+    }
+
+    .skeleton-stack { display: grid; gap: 12px; }
+
+    .skeleton-line {
+      position: relative;
+      height: 13px;
+      overflow: hidden;
+      border-radius: 3px;
+      background: #e4edf3;
+    }
+
+    .skeleton-line:nth-child(1) { width: 88%; }
+    .skeleton-line:nth-child(2) { width: 72%; }
+    .skeleton-line:nth-child(3) { width: 94%; }
+    .skeleton-line::after {
+      position: absolute;
+      inset: 0;
+      content: "";
+      transform: translateX(-100%);
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.9), transparent);
+      animation: shimmer 1.35s ease-in-out infinite;
+    }
+
+    @keyframes shimmer {
+      to { transform: translateX(100%); }
+    }
+
+    .result-summary {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border: 1px solid #cfd6dc;
+      border-radius: 6px;
+      background: #f7f9fa;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .result-summary.visible { display: block; }
+
+    .question-list {
+      display: grid;
+      gap: 14px;
+    }
+
+    .question-card {
+      overflow: hidden;
+      border: 1px solid #cbd2d8;
+      border-left: 5px solid var(--accent);
+      border-radius: 6px;
+      background: #fff;
+      box-shadow: var(--shadow);
+    }
+
+    .question-card:nth-child(3n + 2) { border-left-color: #2463a9; }
+    .question-card:nth-child(3n) { border-left-color: #8a5a12; }
+
+    .question-heading {
+      padding: 9px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      background: #f7f9fa;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .complete-state { color: var(--muted); font-size: 12px; font-weight: 500; }
+
+    .answer-block,
+    .explanation-block,
+    .ocr-block {
+      padding: 13px 15px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .answer-block {
+      border-bottom: 1px solid #b9dfd4;
+      background: var(--accent-soft);
+      color: #075b46;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .explanation-block {
+      border-bottom: 1px solid #c9d9ed;
+      background: #eef5fc;
+      color: #173f6b;
+    }
+
+    .ocr-block {
+      background: #fafbfc;
+      color: #3f474f;
+      font-size: 13px;
+    }
+
+    .block-label {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+      text-transform: uppercase;
+    }
+
+    .error {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-left: 3px solid var(--danger);
+      background: var(--danger-soft);
+      color: var(--danger);
+      white-space: pre-wrap;
+    }
+
+    .error.visible { display: block; }
+
+    .instructions-page {
+      width: min(1000px, calc(100% - 40px));
+      min-height: calc(100vh - 150px);
+      margin: 22px auto 42px;
+      padding: 34px 42px 56px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      box-shadow: var(--shadow);
+    }
+
+    .instructions-page[hidden] { display: none; }
+
+    .instructions-intro {
+      margin-bottom: 28px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .instructions-intro h1 {
+      margin: 0 0 7px;
+      font-size: 24px;
+      line-height: 1.3;
+    }
+
+    .instructions-intro p { margin: 0; color: var(--muted); }
+
+    .instructions-grid {
+      display: block;
+      max-width: 860px;
+    }
+
+    .instruction-section {
+      padding: 20px 0 22px;
+      border-top: 1px solid var(--border);
+    }
+
+    .instruction-section h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+
+    .instruction-section p { margin: 0 0 8px; color: var(--muted); }
+    .instruction-section ol,
+    .instruction-section ul { margin: 8px 0 0; padding-left: 22px; }
+    .instruction-section li { margin: 5px 0; }
+    .instruction-section code {
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: #eef1f3;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+
+    @media (max-width: 760px) {
+      .topbar-inner {
+        min-height: 56px;
+        padding: 9px 12px;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .brand { font-size: 15px; gap: 6px; }
+      .brand-logo { width: 24px; height: 24px; }
+      .status { flex: 1; }
+      .control-bar-inner { padding: 9px 12px; gap: 10px; }
+      .model-control { flex: 1; min-width: 148px; }
+      .model-select,
+      .model-picker,
+      .model-picker-toggle { width: 100%; }
+      .model-picker-list { width: min(260px, calc(100vw - 32px)); }
+      .trigger-mode-select { width: 100%; }
+      .capture-button { min-height: 36px; padding-inline: 12px; }
+      .mobile-share { display: none; }
+      .primary-nav { padding: 0 10px; }
+      .primary-tab { flex: 1; padding-inline: 8px; }
+      .instructions-page {
+        width: calc(100% - 20px);
+        min-height: calc(100vh - 105px);
+        margin: 10px auto 24px;
+        padding: 22px 16px 42px;
+      }
+      .instructions-intro h1 { font-size: 21px; }
+      .instructions-grid { grid-template-columns: 1fr; }
+
+      main {
+        padding: 10px;
+        grid-template-columns: 1fr;
+        touch-action: pan-y;
+        gap: 10px;
+      }
+
+      .answer-panel { order: 1; min-height: calc(100vh - 76px); touch-action: pan-y; }
+      .screenshot-panel { order: 2; min-height: 280px; }
+      .task-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        overflow: visible;
+      }
+      .task-tab { min-width: 0; width: 100%; }
+      .task-tab-main { padding-inline: 3px; }
+      .panel-header {
+        height: auto;
+        min-height: 48px;
+        padding: 8px 12px;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+      }
+      .panel-meta { font-size: 11px; }
+      .task-actions { padding-inline: 10px; }
+      .task-action-status { font-size: 11px; }
+      .answer-wrap { min-height: calc(100vh - 170px); padding: 16px; }
+      .screenshot-area { min-height: 260px; }
+      .screenshot { max-height: 65vh; }
+    }
+
+    @media (pointer: coarse) and (max-width: 1024px) {
+      .capture-button { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; }
+    }
+  </style>
+</head>
+<body data-status="idle" data-view="home">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-logo" viewBox="0 0 40 40" role="img" aria-label="AI测评助手标志">
+          <rect x="2" y="2" width="36" height="36" rx="10" fill="#147d64"/>
+          <rect x="9" y="9" width="22" height="16" rx="3" fill="#ffffff"/>
+          <path d="M13.5 21.5 17 14.5l3.5 7" stroke="#147d64" stroke-width="2" stroke-linecap="round" fill="none"/>
+          <path d="M14.6 19.3h4.8" stroke="#147d64" stroke-width="2" stroke-linecap="round"/>
+          <path d="M24 14.5v7" stroke="#147d64" stroke-width="2" stroke-linecap="round"/>
+          <path d="M12 30.5l4.2 4.2 8-8" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        </svg>
+        <span>AI测评助手</span>
+      </div>
+      <div class="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="status-text" id="statusText">正在连接本地服务</span>
+      </div>
+      <button class="capture-button" id="captureButton" type="button">点我截屏</button>
+    </div>
+  </header>
+
+  <div class="control-bar" id="controlBar">
+    <div class="control-bar-inner">
+      <label class="model-control">
+        <span class="control-label">解题模型<span class="control-hint">用哪个模型解题</span></span>
+        <div class="model-picker" id="modelPicker">
+          <button class="model-picker-toggle" id="modelPickerToggle" type="button" aria-haspopup="listbox" aria-expanded="false">
+            <span class="model-picker-value" id="modelPickerValue">--</span>
+            <span class="model-picker-arrow" aria-hidden="true">▾</span>
+          </button>
+          <ul class="model-picker-list" id="modelPickerList" role="listbox" aria-label="选择解题模型" hidden></ul>
+        </div>
+      </label>
+      <label class="model-control">
+        <span class="control-label">截屏方式<span class="control-hint">如何触发电脑截屏</span></span>
+        <select class="model-select trigger-mode-select" id="triggerModeSelect" aria-label="选择截屏触发方式"></select>
+      </label>
+    </div>
+  </div>
+
+  <nav class="primary-nav" aria-label="主导航">
+    <button class="primary-tab active" id="homeTab" type="button">首页</button>
+    <button class="primary-tab" id="instructionsTab" type="button">使用说明</button>
+  </nav>
+
+  <main id="homeView">
+    <section class="panel screenshot-panel" aria-labelledby="screenshotTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="screenshotTitle">最近截图</h2>
+        <span class="panel-meta" id="imageMeta">尚未截屏</span>
+      </div>
+      <div class="mobile-share">
+        <img class="mobile-qr" id="mobileQr" alt="手机访问二维码">
+        <div class="mobile-share-copy">
+          <strong>手机扫码查看</strong>
+          <span>连接同一局域网后扫码，结果将实时同步</span>
+        </div>
+      </div>
+      <div class="screenshot-area">
+        <div class="empty" id="imageEmpty">等待新的屏幕图像</div>
+        <img class="screenshot" id="screenshot" alt="最近发送给模型的屏幕截图">
+      </div>
+    </section>
+
+    <section class="panel answer-panel" aria-labelledby="answerTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="answerTitle">解析结果</h2>
+        <span class="panel-meta"><span class="task-model" id="taskModel">模型：--</span> · <span class="task-time" id="taskDuration">尚无任务</span> · <span id="connectionMeta">连接中</span></span>
+      </div>
+      <nav class="task-tabs" id="taskTabs" aria-label="解题任务"></nav>
+      <div class="task-actions">
+        <span class="task-action-status" id="taskActionStatus">选择一个任务查看详情</span>
+        <div class="task-action-buttons">
+          <button class="stop-current-task" id="stopCurrentTask" type="button" disabled>停止任务</button>
+          <button class="retry-current-task" id="retryCurrentTask" type="button" disabled>重新请求</button>
+        </div>
+      </div>
+      <div class="answer-wrap">
+        <div class="error" id="errorBox" role="alert"></div>
+        <div class="result-summary" id="resultSummary"></div>
+        <div class="question-list" id="questionList"></div>
+        <div class="loading-panel" id="loadingPanel" aria-live="polite">
+          <div class="loading-message" id="loadingMessage">正在思考中</div>
+          <div class="skeleton-stack" aria-hidden="true">
+            <div class="skeleton-line"></div>
+            <div class="skeleton-line"></div>
+            <div class="skeleton-line"></div>
+          </div>
+        </div>
+        <pre class="answer placeholder" id="answer">等待模型返回内容</pre>
+      </div>
+    </section>
+  </main>
+
+  <section class="instructions-page" id="instructionsView" hidden>
+    <div class="instructions-intro">
+      <h1>AI测评助手用户操作手册</h1>
+      <p>本手册说明从启动服务、连接手机到完成一次测评的完整操作流程。</p>
+    </div>
+    <div class="instructions-grid">
+      <section class="instruction-section">
+        <h2>一、开始前准备</h2>
+        <ol>
+          <li>确认 AI测评助手服务已经启动，电脑浏览器可以打开首页。</li>
+          <li>手机连接与电脑相同的局域网。</li>
+          <li>手机扫描首页二维码进入查看页面；电脑和手机共用固定端口 <code>48721</code>。</li>
+          <li>macOS 首次使用需要授予“辅助功能”和“屏幕与系统音频录制”权限；Windows 需要允许 Python 通过专用网络防火墙。</li>
+        </ol>
+      </section>
+      <section class="instruction-section">
+        <h2>二、电脑端发起测评</h2>
+        <ol>
+          <li>在页面顶部“解题模型”中选择模型；配置中标记为推荐的模型会带有推荐标识。</li>
+          <li>在“触发方式”中选择鼠标右键单击，或鼠标左键在 0.3 秒内、相近位置双击。</li>
+          <li>也可以点击右上角“点我截屏”按钮发起任务。</li>
+          <li>每次触发会截取电脑整个屏幕，创建一个新的任务，不会覆盖已有任务。</li>
+        </ol>
+      </section>
+      <section class="instruction-section">
+        <h2>三、手机端查看</h2>
+        <ol>
+          <li>手机端可以选择下一次任务使用的模型。</li>
+          <li>手机端可以切换触发方式，但不能直接触发电脑截屏。</li>
+          <li>任务会以“第1题、第2题”等 Tab 展示；手机每行显示 3 个任务。</li>
+          <li>点击任务 Tab 后，查看该任务的截图、解题状态、耗时、模型、解析、答案和 OCR 内容。</li>
+        </ol>
+      </section>
+      <section class="instruction-section">
+        <h2>四、任务状态与操作</h2>
+        <ul>
+          <li>电脑端任务 Tab 每行显示 7 个，超过后自动换行。</li>
+          <li>浅红色表示正在截屏、排队或解题中；浅绿色表示解答完成；灰色表示失败或已停止。</li>
+          <li>选中任务后，内容区提供“停止当前任务”和“重新请求”两个操作。</li>
+          <li>停止只影响当前任务，会释放该任务占用的并发；其他任务继续运行。</li>
+          <li>重新请求复用原始截图，递增 attempt，不会再次截屏。</li>
+        </ul>
+      </section>
+      <section class="instruction-section">
+        <h2>五、等待与结果</h2>
+        <ul>
+          <li>模型返回前会显示骨架屏和流光效果，状态文案会在“正在思考中”“正在梳理题干”“正在计算答案”“正在核对选项”“正在整理解析”之间切换。</li>
+          <li>模型开始返回后，页面优先显示核心解释和最终答案，再显示 OCR 题干与选项。</li>
+          <li>模型失败时，当前任务会变成灰色，并展示错误信息以及已经收到的返回内容，不会静默隐藏。</li>
+          <li>题目选项数量不固定，模型会根据题干、图片、图表和图形直接分析，不要求先完成 OCR。</li>
+        </ul>
+      </section>
+      <section class="instruction-section">
+        <h2>六、日志与服务管理</h2>
+        <ul>
+          <li>每次启动服务都会在 <code>log</code> 目录创建新的日志目录。</li>
+          <li><code>requests.csv</code> 记录任务编号、attempt、请求时间、完成时间、耗时、状态、实际模型、截图路径、错误和回答。</li>
+          <li>原始截图保存在日志目录的 <code>images</code> 文件夹中。</li>
+          <li>停止服务时，在启动服务的终端按 <code>Ctrl+C</code>；后台服务请让 Agent 关闭占用 <code>48721</code> 的进程。</li>
+        </ul>
+      </section>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const query = new URLSearchParams(location.search);
+      const suppliedKey = query.get("key");
+      if (suppliedKey) sessionStorage.setItem("screenSolverKey", suppliedKey);
+      const accessKey = suppliedKey || sessionStorage.getItem("screenSolverKey") || "";
+      if (suppliedKey) history.replaceState({}, "", location.pathname);
+      const isMobileClient = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+        || (navigator.maxTouchPoints > 1 && window.matchMedia("(max-width: 1024px)").matches);
+      document.body.classList.toggle("mobile-client", isMobileClient);
+
+      const homeTab = document.getElementById("homeTab");
+      const instructionsTab = document.getElementById("instructionsTab");
+      const homeView = document.getElementById("homeView");
+      const instructionsView = document.getElementById("instructionsView");
+      const statusText = document.getElementById("statusText");
+      const connectionMeta = document.getElementById("connectionMeta");
+      const modelPicker = document.getElementById("modelPicker");
+      const modelPickerToggle = document.getElementById("modelPickerToggle");
+      const modelPickerValue = document.getElementById("modelPickerValue");
+      const modelPickerList = document.getElementById("modelPickerList");
+      const triggerModeSelect = document.getElementById("triggerModeSelect");
+      const captureButton = document.getElementById("captureButton");
+      const taskTabs = document.getElementById("taskTabs");
+      const taskActionStatus = document.getElementById("taskActionStatus");
+      const stopCurrentTask = document.getElementById("stopCurrentTask");
+      const retryCurrentTask = document.getElementById("retryCurrentTask");
+      const taskModel = document.getElementById("taskModel");
+      const taskDuration = document.getElementById("taskDuration");
+      const loadingPanel = document.getElementById("loadingPanel");
+      const loadingMessage = document.getElementById("loadingMessage");
+      const answer = document.getElementById("answer");
+      const resultSummary = document.getElementById("resultSummary");
+      const questionList = document.getElementById("questionList");
+      const errorBox = document.getElementById("errorBox");
+      const screenshot = document.getElementById("screenshot");
+      const mobileQr = document.getElementById("mobileQr");
+      const imageEmpty = document.getElementById("imageEmpty");
+      const imageMeta = document.getElementById("imageMeta");
+      let eventSource;
+      let latestState = { tasks: [], active_count: 0 };
+      let selectedTaskId = null;
+      let highestTaskId = 0;
+      let loadedImageKey = "";
+      let loadingImageKey = "";
+      let imageLoadGeneration = 0;
+      let currentImageUrl = "";
+      const loadingMessages = ["正在思考中", "正在梳理题干", "正在计算答案", "正在核对选项", "正在整理解析"];
+      let loadingMessageIndex = 0;
+      let loadingMessageAt = Date.now();
+
+      const apiUrl = (path) => `${path}?key=${encodeURIComponent(accessKey)}`;
+
+      function clearStructuredResult() {
+        resultSummary.textContent = "";
+        resultSummary.classList.remove("visible");
+        questionList.replaceChildren();
+      }
+
+      function field(body, label, nextLabel) {
+        const start = body.indexOf(`${label}：`);
+        if (start < 0) return "";
+        const valueStart = start + label.length + 1;
+        const end = nextLabel ? body.indexOf(`\n${nextLabel}：`, valueStart) : body.length;
+        return body.slice(valueStart, end < 0 ? body.length : end).trim();
+      }
+
+      function addBlock(card, className, label, value) {
+        const block = document.createElement("div");
+        block.className = className;
+        const caption = document.createElement("span");
+        caption.className = "block-label";
+        caption.textContent = label;
+        block.append(caption, document.createTextNode(value || "未提供"));
+        card.append(block);
+      }
+
+      function renderStructuredResult(text, model) {
+        const summaryLines = ["识别题目总数", "完整题目数量", "不完整题目数量"]
+          .map((label) => text.match(new RegExp(`^${label}：.*$`, "m"))?.[0])
+          .filter(Boolean);
+        const markers = [...text.matchAll(/^题目(\d+)：\s*$/gm)];
+        if (!summaryLines.length) return false;
+
+        resultSummary.textContent = summaryLines.join(" · ");
+        resultSummary.classList.add("visible");
+        questionList.replaceChildren();
+
+        markers.forEach((marker, index) => {
+          const bodyStart = marker.index + marker[0].length;
+          const bodyEnd = markers[index + 1]?.index ?? text.length;
+          const body = text.slice(bodyStart, bodyEnd).trim();
+          const status = field(body, "完整状态", "核心解释").split("\n")[0];
+          const explanation = field(body, "核心解释", "最终答案");
+          const finalAnswer = field(body, "最终答案", "OCR题干");
+          const question = field(body, "OCR题干", "OCR选项");
+          const options = field(body, "OCR选项");
+
+          const card = document.createElement("article");
+          card.className = "question-card";
+          const heading = document.createElement("div");
+          heading.className = "question-heading";
+          const title = document.createElement("span");
+          title.textContent = `题目 ${marker[1]}`;
+          const stateLabel = document.createElement("span");
+          stateLabel.className = "complete-state";
+          stateLabel.textContent = `${status} · ${model}`;
+          heading.append(title, stateLabel);
+          card.append(heading);
+          addBlock(card, "explanation-block", "核心解释", explanation);
+          addBlock(card, "answer-block", "最终答案", finalAnswer);
+          addBlock(card, "ocr-block", "OCR 题干", question);
+          addBlock(card, "ocr-block", "OCR 选项", options);
+          questionList.append(card);
+        });
+        return true;
+      }
+
+      function selectedTask() {
+        return latestState.tasks.find((task) => task.id === selectedTaskId) || null;
+      }
+
+      function durationText(task) {
+        if (!task) return "无任务";
+        const seconds = task.duration_seconds ?? Math.max(0, Date.now() / 1000 - task.requested_at);
+        const prefix = task.duration_seconds === null ? "已用" : "用时";
+        return `${prefix} ${seconds.toFixed(1)}s`;
+      }
+
+      taskTabs.addEventListener("pointerdown", (event) => {
+        const target = event.target.closest(".task-tab-main");
+        if (!target) return;
+        selectedTaskId = Number(target.dataset.taskId);
+        loadedImageKey = "";
+        loadingImageKey = "";
+        imageLoadGeneration += 1;
+        render(latestState, false);
+      });
+
+      function renderTabs(tasks) {
+        taskTabs.replaceChildren();
+        tasks.forEach((task) => {
+          const tab = document.createElement("div");
+          tab.className = `task-tab${task.id === selectedTaskId ? " active" : ""}`;
+          tab.dataset.status = task.status;
+          tab.title = `第${task.id}题 · ${task.model}`;
+
+          const selectButton = document.createElement("button");
+          selectButton.type = "button";
+          selectButton.className = "task-tab-main";
+          selectButton.dataset.taskId = String(task.id);
+          const dot = document.createElement("span");
+          dot.className = "task-tab-dot";
+          const label = document.createElement("span");
+          const elapsed = task.duration_seconds === null ? "" : ` · ${task.duration_seconds.toFixed(1)}s`;
+          const statusMarks = {
+            capturing: "●",
+            queued: "●",
+            solving: "●",
+            complete: "✓",
+            error: "!",
+            cancelled: "—",
+          };
+          label.textContent = `${statusMarks[task.status] || "·"} 第${task.id}题${elapsed}`;
+          selectButton.append(dot, label);
+          tab.append(selectButton);
+          taskTabs.append(tab);
+        });
+        }
+
+      async function loadTaskImage(task) {
+        const imageKey = `${task.id}:${task.image_path}`;
+        if (imageKey === loadedImageKey || imageKey === loadingImageKey) return;
+
+        loadingImageKey = imageKey;
+        const generation = ++imageLoadGeneration;
+        screenshot.classList.remove("visible");
+        imageEmpty.hidden = false;
+        imageEmpty.textContent = "正在加载截图";
+
+        try {
+          const url = `${apiUrl("/api/screenshot")}&task=${task.id}&v=${encodeURIComponent(task.image_path)}`;
+          const response = await fetch(url, { cache: "no-store" });
+          if (!response.ok) {
+            const error = new Error(`截图接口返回 ${response.status}`);
+            error.status = response.status;
+            throw error;
+          }
+          const blob = await response.blob();
+          const objectUrl = URL.createObjectURL(blob);
+          const candidate = new Image();
+          candidate.src = objectUrl;
+          await candidate.decode();
+          if (generation !== imageLoadGeneration || selectedTaskId !== task.id) {
+            URL.revokeObjectURL(objectUrl);
+            return;
+          }
+          if (currentImageUrl) URL.revokeObjectURL(currentImageUrl);
+          currentImageUrl = objectUrl;
+          screenshot.src = objectUrl;
+          loadedImageKey = imageKey;
+          loadingImageKey = "";
+          screenshot.classList.add("visible");
+          imageEmpty.hidden = true;
+        } catch (error) {
+          if (generation !== imageLoadGeneration || selectedTaskId !== task.id) return;
+          loadedImageKey = "";
+          loadingImageKey = "";
+          screenshot.classList.remove("visible");
+          imageEmpty.hidden = false;
+          if (error.status === 403) {
+            imageEmpty.textContent = "访问密钥已失效，请刷新电脑页面或重新扫描二维码";
+            return;
+          }
+          if (error.status === 404) {
+            imageEmpty.textContent = `第${task.id}题不属于当前服务会话，请刷新页面`;
+            return;
+          }
+          imageEmpty.textContent = `第${task.id}题截图加载失败，正在重试`;
+          window.setTimeout(() => {
+            if (selectedTaskId === task.id) loadTaskImage(task);
+          }, 750);
+        }
+      }
+
+      function renderTask(task) {
+        if (!task) {
+          taskModel.textContent = "模型：--";
+          taskDuration.textContent = "无任务";
+          taskActionStatus.textContent = "请选择任务";
+          stopCurrentTask.disabled = true;
+          retryCurrentTask.disabled = true;
+          clearStructuredResult();
+          loadingPanel.classList.remove("visible");
+          answer.textContent = "等待模型返回内容";
+          answer.classList.add("placeholder");
+          answer.classList.remove("hidden");
+          errorBox.classList.remove("visible");
+          loadedImageKey = "";
+          loadingImageKey = "";
+          imageLoadGeneration += 1;
+          if (currentImageUrl) URL.revokeObjectURL(currentImageUrl);
+          currentImageUrl = "";
+          screenshot.removeAttribute("src");
+          screenshot.classList.remove("visible");
+          imageEmpty.hidden = false;
+          imageEmpty.textContent = "等待新的屏幕图像";
+          imageMeta.textContent = "尚未截屏";
+          return;
+        }
+
+        document.body.dataset.status = task.status;
+        taskModel.textContent = `模型：${task.model}`;
+        taskDuration.textContent = durationText(task);
+        imageMeta.textContent = `第${task.id}题 · ${task.has_image ? "已发送" : "截屏中"}`;
+        const finished = ["complete", "error", "cancelled"].includes(task.status);
+        stopCurrentTask.disabled = finished;
+        retryCurrentTask.disabled = !finished || !task.has_image;
+        taskActionStatus.textContent = finished
+          ? `${task.message} · 第${task.attempt || 1}次`
+          : `处理中 · 第${task.attempt || 1}次`;
+
+        const waitingForModel = !task.answer && ["capturing", "queued", "solving"].includes(task.status);
+        if (waitingForModel) {
+          clearStructuredResult();
+          loadingPanel.classList.add("visible");
+          answer.textContent = "";
+          answer.classList.add("hidden");
+        } else {
+          loadingPanel.classList.remove("visible");
+          if (task.answer && renderStructuredResult(task.answer, task.model)) {
+            answer.textContent = "";
+            answer.classList.add("hidden");
+          } else if (task.answer) {
+            clearStructuredResult();
+            answer.textContent = task.answer;
+            answer.classList.remove("placeholder", "hidden");
+          } else {
+            clearStructuredResult();
+            answer.textContent = task.message || "等待模型返回内容";
+            answer.classList.add("placeholder");
+            answer.classList.remove("hidden");
+          }
+        }
+
+        if (task.error) {
+          errorBox.textContent = task.error;
+          errorBox.classList.add("visible");
+        } else {
+          errorBox.textContent = "";
+          errorBox.classList.remove("visible");
+        }
+
+        if (task.has_image) {
+          loadTaskImage(task);
+        } else {
+          loadedImageKey = "";
+          loadingImageKey = "";
+          imageLoadGeneration += 1;
+          if (currentImageUrl) URL.revokeObjectURL(currentImageUrl);
+          currentImageUrl = "";
+          screenshot.removeAttribute("src");
+          screenshot.classList.remove("visible");
+          imageEmpty.hidden = false;
+          imageEmpty.textContent = "正在截取屏幕";
+        }
+      }
+
+      function fillSelect(select, values, selectedValue, disabled) {
+        const currentValues = [...select.options].map((option) => option.value);
+        if (currentValues.join("\n") !== values.map((item) => item.value).join("\n")) {
+          select.replaceChildren();
+          values.forEach((item) => {
+            const option = document.createElement("option");
+            option.value = item.value;
+            option.textContent = item.label;
+            select.append(option);
+          });
+        }
+        select.disabled = disabled;
+        if (!disabled && selectedValue) select.value = selectedValue;
+      }
+
+      function recommendTag() {
+        const tag = document.createElement("span");
+        tag.className = "recommend-tag";
+        tag.textContent = "🔥 推荐";
+        return tag;
+      }
+
+      function renderModelOptions(state) {
+        const models = state.available_models || [];
+        const recommended = new Set(state.recommended_models || []);
+        const selected = state.selected_model || "";
+        modelPickerValue.replaceChildren(document.createTextNode(selected || "--"));
+        if (recommended.has(selected)) modelPickerValue.append(recommendTag());
+
+        const signature = `${models.join("\n")}||${[...recommended].join(",")}`;
+        if (modelPickerList.dataset.models !== signature) {
+          modelPickerList.dataset.models = signature;
+          modelPickerList.replaceChildren();
+          models.forEach((model) => {
+            const option = document.createElement("li");
+            option.className = "model-picker-option";
+            option.role = "option";
+            option.dataset.model = model;
+            option.append(document.createTextNode(model));
+            if (recommended.has(model)) option.append(recommendTag());
+            modelPickerList.append(option);
+          });
+        }
+        [...modelPickerList.children].forEach((option) => {
+          option.setAttribute("aria-selected", String(option.dataset.model === selected));
+        });
+
+        const modes = Object.entries(state.trigger_modes || {}).map(([value, label]) => ({ value, label }));
+        fillSelect(triggerModeSelect, modes, state.selected_trigger_mode, triggerModeSelect.disabled);
+      }
+
+      function render(state, autoSelect = true) {
+        latestState = state;
+        renderModelOptions(state);
+        const tasks = state.tasks || [];
+        const newestTask = tasks[tasks.length - 1];
+        const selectedExists = tasks.some((task) => task.id === selectedTaskId);
+        if (!newestTask) {
+          selectedTaskId = null;
+          highestTaskId = 0;
+          loadedImageKey = "";
+          loadingImageKey = "";
+          imageLoadGeneration += 1;
+        } else if (!selectedExists || (autoSelect && newestTask.id > highestTaskId)) {
+          highestTaskId = newestTask.id;
+          selectedTaskId = newestTask.id;
+          loadedImageKey = "";
+          loadingImageKey = "";
+          imageLoadGeneration += 1;
+        } else {
+          highestTaskId = Math.max(highestTaskId, newestTask.id);
+        }
+        statusText.textContent = state.message || "等待鼠标右键单击";
+        captureButton.disabled = false;
+        renderTabs(tasks);
+        renderTask(selectedTask());
+      }
+
+      function showView(view) {
+        const instructions = view === "instructions";
+        document.body.dataset.view = view;
+        homeView.hidden = instructions;
+        instructionsView.hidden = !instructions;
+        homeTab.classList.toggle("active", !instructions);
+        instructionsTab.classList.toggle("active", instructions);
+      }
+
+      homeTab.addEventListener("click", () => showView("home"));
+      instructionsTab.addEventListener("click", () => showView("instructions"));
+
+      async function loadInitialState() {
+        const response = await fetch(apiUrl("/api/state"), { cache: "no-store" });
+        if (!response.ok) throw new Error(`服务返回 ${response.status}`);
+        render(await response.json());
+      }
+
+      function connectEvents() {
+        eventSource = new EventSource(apiUrl("/api/events"));
+        eventSource.addEventListener("open", () => {
+          connectionMeta.textContent = "实时连接";
+        });
+        eventSource.addEventListener("state", (event) => {
+          render(JSON.parse(event.data));
+        });
+        eventSource.addEventListener("error", () => {
+          connectionMeta.textContent = "正在重连";
+        });
+      }
+
+      function closeModelPicker() {
+        modelPickerList.hidden = true;
+        modelPickerToggle.setAttribute("aria-expanded", "false");
+      }
+
+      modelPickerToggle.addEventListener("click", () => {
+        const willOpen = modelPickerList.hidden;
+        modelPickerList.hidden = !willOpen;
+        modelPickerToggle.setAttribute("aria-expanded", String(willOpen));
+      });
+
+      document.addEventListener("click", (event) => {
+        if (!modelPicker.contains(event.target)) closeModelPicker();
+      });
+
+      modelPickerList.addEventListener("click", async (event) => {
+        const option = event.target.closest(".model-picker-option");
+        if (!option) return;
+        const requestedModel = option.dataset.model;
+        closeModelPicker();
+        modelPickerToggle.disabled = true;
+        try {
+          const response = await fetch(apiUrl("/api/model"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ model: requestedModel }),
+          });
+          if (!response.ok) throw new Error(`模型切换失败：${response.status}`);
+          statusText.textContent = `已选择 ${requestedModel}`;
+        } catch (error) {
+          statusText.textContent = error.message;
+        } finally {
+          modelPickerToggle.disabled = false;
+        }
+      });
+
+      triggerModeSelect.addEventListener("change", async () => {
+        const requestedMode = triggerModeSelect.value;
+        triggerModeSelect.disabled = true;
+        try {
+          const response = await fetch(apiUrl("/api/trigger-mode"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mode: requestedMode }),
+          });
+          if (!response.ok) throw new Error(`触发方式切换失败：${response.status}`);
+          statusText.textContent = `已选择 ${triggerModeSelect.options[triggerModeSelect.selectedIndex].text}`;
+        } catch (error) {
+          statusText.textContent = error.message;
+          triggerModeSelect.value = latestState.selected_trigger_mode || "right_click";
+        } finally {
+          triggerModeSelect.disabled = false;
+        }
+      });
+
+      if (isMobileClient) {
+        ["contextmenu", "selectstart", "dragstart"].forEach((eventName) => {
+          document.addEventListener(eventName, (event) => event.preventDefault());
+        });
+        document.addEventListener("keydown", (event) => {
+          const macScreenshot = event.metaKey && event.shiftKey && ["3", "4", "5"].includes(event.key);
+          if (event.key === "PrintScreen" || macScreenshot) event.preventDefault();
+        });
+      }
+
+      stopCurrentTask.addEventListener("click", async () => {
+        const task = selectedTask();
+        if (!task || ["complete", "error", "cancelled"].includes(task.status)) return;
+        stopCurrentTask.disabled = true;
+        try {
+          const response = await fetch(apiUrl(`/api/task/${task.id}/cancel`), { method: "POST" });
+          if (!response.ok) throw new Error(`停止失败：${response.status}`);
+        } catch (error) {
+          stopCurrentTask.disabled = false;
+          statusText.textContent = error.message;
+        }
+      });
+
+      retryCurrentTask.addEventListener("click", async () => {
+        const task = selectedTask();
+        if (!task || !["complete", "error", "cancelled"].includes(task.status) || !task.has_image) return;
+        retryCurrentTask.disabled = true;
+        try {
+          const response = await fetch(apiUrl(`/api/task/${task.id}/retry`), { method: "POST" });
+          if (!response.ok) throw new Error(`重新请求失败：${response.status}`);
+        } catch (error) {
+          retryCurrentTask.disabled = false;
+          statusText.textContent = error.message;
+        }
+      });
+
+      captureButton.addEventListener("click", async () => {
+        if (isMobileClient) return;
+        try {
+          const response = await fetch(apiUrl("/api/capture"), { method: "POST" });
+          if (!response.ok) throw new Error(`触发失败：${response.status}`);
+          const result = await response.json();
+          selectedTaskId = result.task_id;
+        } catch (error) {
+          statusText.textContent = error.message;
+        }
+      });
+
+      window.setInterval(() => {
+        const task = selectedTask();
+        if (task && task.duration_seconds === null) {
+          taskDuration.textContent = durationText(task);
+        }
+        if (task && !task.answer && ["capturing", "queued", "solving"].includes(task.status)) {
+          const now = Date.now();
+          if (now - loadingMessageAt >= 1000) {
+            loadingMessageAt = now;
+            loadingMessageIndex = (loadingMessageIndex + 1) % loadingMessages.length;
+            loadingMessage.textContent = loadingMessages[loadingMessageIndex];
+          }
+        }
+      }, 100);
+
+      if (!accessKey) {
+        statusText.textContent = "访问地址缺少密钥";
+        connectionMeta.textContent = "未连接";
+        captureButton.disabled = true;
+        return;
+      }
+
+      mobileQr.src = apiUrl("/api/mobile-qr");
+      loadInitialState().then(connectEvents).catch((error) => {
+        statusText.textContent = `连接失败：${error.message}`;
+        connectionMeta.textContent = "未连接";
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "models": [
+    "your-vision-model-a",
+    "your-vision-model-b",
+    "your-vision-model-c"
+  ],
+  "default_model": "your-vision-model-a",
+  "recommended_models": [
+    "your-vision-model-a"
+  ]
+}

@@ -1,0 +1,17 @@
+# Local runtime data
+log/
+.access_key
+
+# Local configuration and secrets
+.env
+models.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
