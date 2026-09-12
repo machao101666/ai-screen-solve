@@ -40,18 +40,23 @@ APP_DIR = Path(__file__).resolve().parent
 INDEX_FILE = APP_DIR / "screen_solver.html"
 LOG_DIR = APP_DIR / "log"
 ACCESS_KEY_FILE = APP_DIR / ".access_key"
+DEFAULT_PORT = 48721
+DEFAULT_WORKERS = 4
+LEFT_DOUBLE_CLICK_INTERVAL = 0.3
+LEFT_DOUBLE_CLICK_DISTANCE = 32
 MODELS_FILE = APP_DIR / "models.json"
 MODELS_ENV = "VLM_MODELS"
 RECOMMENDED_MODELS_ENV = "VLM_RECOMMENDED_MODELS"
 DEFAULT_MODEL_ENV = "VLM_DEFAULT_MODEL"
-DEFAULT_PORT = 48721
-DEFAULT_WORKERS = 3
-LEFT_DOUBLE_CLICK_INTERVAL = 0.3
-LEFT_DOUBLE_CLICK_DISTANCE = 32
+CROP_TOP_PX = 90
+CROP_RIGHT_PX = 420
+CROP_BOTTOM_PX = 150
 TRIGGER_MODES = {
     "right_click": "鼠标右键单击",
     "left_double_click": "鼠标左键 0.3 秒内近距离双击",
+    "paused": "暂停服务（不接收新截屏）",
 }
+PAUSED_MODE = "paused"
 
 def load_model_config() -> tuple[tuple[str, ...], str, tuple[str, ...]]:
     """Read the model list from models.json or environment variables.
@@ -101,6 +106,8 @@ class SharedState:
         self.available_models = available_models
         self.recommended_models = recommended_models
         self.selected_model = default_model
+        self.selected_model_b = available_models[1] if len(available_models) > 1 else default_model
+        self.dual_mode = False
         self.trigger_mode = "right_click"
 
     def set_selected_model(self, model: str) -> bool:
@@ -108,6 +115,20 @@ class SharedState:
             if model not in self.available_models:
                 return False
             self.selected_model = model
+            self._notify()
+            return True
+
+    def set_selected_model_b(self, model: str) -> bool:
+        with self.condition:
+            if model not in self.available_models:
+                return False
+            self.selected_model_b = model
+            self._notify()
+            return True
+
+    def set_dual_mode(self, enabled: bool) -> bool:
+        with self.condition:
+            self.dual_mode = bool(enabled)
             self._notify()
             return True
 
@@ -119,14 +140,14 @@ class SharedState:
             self._notify()
             return True
 
-    def create_task(self) -> int:
+    def create_task(self, model: str | None = None, pair_id: int | None = None) -> int:
         with self.condition:
             task_id = self.next_task_id
             self.next_task_id += 1
             now = time.time()
             self.tasks[task_id] = {
                 "id": task_id,
-                "model": self.selected_model,
+                "model": model or self.selected_model,
                 "attempt": 1,
                 "status": "capturing",
                 "message": "正在截取整个屏幕",
@@ -134,6 +155,7 @@ class SharedState:
                 "error": "",
                 "image": None,
                 "image_path": "",
+                "pair_id": pair_id,
                 "requested_at": now,
                 "completed_at": None,
                 "duration_seconds": None,
@@ -244,13 +266,19 @@ class SharedState:
                 task["status"] not in {"complete", "error", "cancelled"}
                 for task in self.tasks.values()
             )
+            if self.trigger_mode == PAUSED_MODE:
+                message = "服务已暂停，不接收新截屏" if not active_count else "服务已暂停，进行中的题目继续"
+            else:
+                message = "等待鼠标右键单击" if not active_count else "正在解题中，请稍等"
             return {
                 "version": self.version,
-                "message": "等待鼠标右键单击" if not active_count else "正在解题中，请稍等",
+                "message": message,
                 "active_count": active_count,
                 "available_models": list(self.available_models),
                 "recommended_models": list(self.recommended_models),
                 "selected_model": self.selected_model,
+                "selected_model_b": self.selected_model_b,
+                "dual_mode": self.dual_mode,
                 "trigger_modes": TRIGGER_MODES,
                 "selected_trigger_mode": self.trigger_mode,
                 "tasks": tasks,
@@ -319,7 +347,7 @@ class RequestLogger:
             f"使用模型：{task['model']}",
             f"任务状态：{task['status']}",
             f"耗时秒数：{task['duration_seconds']}",
-            f"原始截图：{task['image_path']}",
+            f"裁剪后截图：{task['image_path']}",
             "",
         ]
         if task["error"]:
@@ -393,6 +421,28 @@ def capture_full_screen(output_path: Path) -> None:
         raise RuntimeError("截屏失败：图片内容为空")
 
 
+def crop_screenshot(image_path: Path) -> Path:
+    """按预设裁掉图片顶部、右侧、底部的像素，返回裁剪后新图片的路径。"""
+    try:
+        from PIL import Image
+    except ImportError as error:
+        raise RuntimeError("图片裁剪需要 Pillow，请先安装 requirements.txt") from error
+
+    cropped_path = image_path.with_name(f"{image_path.stem}_cropped{image_path.suffix}")
+    with Image.open(image_path) as image:
+        width, height = image.size
+        right = width - CROP_RIGHT_PX
+        bottom = height - CROP_BOTTOM_PX
+        if right <= 0 or bottom <= CROP_TOP_PX:
+            raise RuntimeError(
+                f"截图尺寸 {width}x{height} 过小，无法按设定裁剪"
+                f"（上 {CROP_TOP_PX}px、右 {CROP_RIGHT_PX}px、下 {CROP_BOTTOM_PX}px）"
+            )
+        cropped = image.crop((0, CROP_TOP_PX, right, bottom))
+        cropped.save(cropped_path, format="PNG")
+    return cropped_path
+
+
 class ScreenSolver:
     def __init__(
         self,
@@ -410,36 +460,53 @@ class ScreenSolver:
         self.max_tokens = max_tokens
         self.executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="vlm-solver")
 
-    def trigger(self) -> int:
-        task_id = self.state.create_task()
-        threading.Thread(target=self._capture, args=(task_id,), daemon=True).start()
-        return task_id
+    def trigger(self) -> int | None:
+        if self.state.trigger_mode == PAUSED_MODE:
+            return None
+        if not self.state.dual_mode:
+            task_id = self.state.create_task()
+            threading.Thread(target=self._capture, args=([task_id],), daemon=True).start()
+            return task_id
 
-    def _capture(self, task_id: int) -> None:
-        screenshot_path = self.logger.image_path(task_id)
+        with self.state.condition:
+            pair_id = self.state.next_task_id
+        task_a = self.state.create_task(pair_id=pair_id)
+        task_b = self.state.create_task(self.state.selected_model_b, pair_id=pair_id)
+        threading.Thread(target=self._capture, args=([task_a, task_b],), daemon=True).start()
+        return task_a
+
+    def _capture(self, task_ids: list[int]) -> None:
+        screenshot_path = self.logger.image_path(task_ids[0])
         try:
-            task = self.state.get_task(task_id)
-            if task is None or task["_cancel_event"].is_set():
-                return
+            for task_id in task_ids:
+                task = self.state.get_task(task_id)
+                if task is None or task["_cancel_event"].is_set():
+                    return
             with self.state.capture_lock:
                 capture_full_screen(screenshot_path)
-            task = self.state.get_task(task_id)
-            if task is None or task["_cancel_event"].is_set():
-                return
+            for task_id in task_ids:
+                task = self.state.get_task(task_id)
+                if task is None or task["_cancel_event"].is_set():
+                    return
             image = screenshot_path.read_bytes()
             if not image:
                 raise RuntimeError("截屏失败：图片内容为空")
-            self.state.update_task(
-                task_id,
-                status="queued",
-                message="截图成功，等待模型处理",
-                image=image,
-                image_path=str(screenshot_path),
-            )
-            future = self.executor.submit(self._solve, task_id, screenshot_path)
-            self.state.attach_future(task_id, future)
+            cropped_path = crop_screenshot(screenshot_path)
+            cropped_image = cropped_path.read_bytes()
+            for task_id in task_ids:
+                self.state.update_task(
+                    task_id,
+                    status="queued",
+                    message="截图成功，等待模型处理",
+                    image=cropped_image,
+                    image_path=str(cropped_path),
+                )
+            for task_id in task_ids:
+                future = self.executor.submit(self._solve, task_id, cropped_path)
+                self.state.attach_future(task_id, future)
         except Exception as error:
-            self._finish(task_id, "error", "截屏失败", str(error))
+            for task_id in task_ids:
+                self._finish(task_id, "error", "截屏失败", str(error))
 
     def _solve(self, task_id: int, screenshot_path: Path) -> None:
         try:
@@ -512,6 +579,8 @@ class MouseTriggerListener:
             if not pressed:
                 return
             mode = self.solver.state.trigger_mode
+            if mode == PAUSED_MODE:
+                return
             if mode == "right_click" and button == mouse.Button.right:
                 self.solver.trigger()
                 return
@@ -683,6 +752,34 @@ class RequestHandler(BaseHTTPRequestHandler):
             self._send_json({"selected_trigger_mode": mode})
             return
 
+        if path == "/api/model-b":
+            try:
+                content_length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(content_length) or b"{}")
+            except (ValueError, json.JSONDecodeError):
+                self._send_json({"error": "请求 JSON 无效"}, HTTPStatus.BAD_REQUEST)
+                return
+            model = payload.get("model")
+            if not isinstance(model, str) or not self.server.state.set_selected_model_b(model):
+                self._send_json({"error": "模型不可用"}, HTTPStatus.BAD_REQUEST)
+                return
+            self._send_json({"selected_model_b": model})
+            return
+
+        if path == "/api/dual-mode":
+            try:
+                content_length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(content_length) or b"{}")
+            except (ValueError, json.JSONDecodeError):
+                self._send_json({"error": "请求 JSON 无效"}, HTTPStatus.BAD_REQUEST)
+                return
+            if not isinstance(payload.get("enabled"), bool):
+                self._send_json({"error": "缺少 enabled 布尔值"}, HTTPStatus.BAD_REQUEST)
+                return
+            self.server.state.set_dual_mode(payload["enabled"])
+            self._send_json({"dual_mode": self.server.state.dual_mode})
+            return
+
         if path != "/api/capture": 
             self._send_json({"error": "路径不存在"}, HTTPStatus.NOT_FOUND)
             return
@@ -691,6 +788,9 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
 
         task_id = self.server.solver.trigger()
+        if task_id is None:
+            self._send_json({"error": "服务已暂停，不接收新截屏"}, HTTPStatus.LOCKED)
+            return
         self._send_json(
             {"accepted": True, "task_id": task_id},
             HTTPStatus.ACCEPTED,

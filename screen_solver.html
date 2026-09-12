@@ -263,6 +263,51 @@
 
     .trigger-mode-select { width: 178px; }
 
+    .dual-toggle-button {
+      min-height: 36px;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid #c5cbd1;
+      border-radius: 5px;
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .dual-toggle-button[aria-checked="true"] {
+      border-color: #258a6e;
+      background: #e7f4f0;
+    }
+
+    .dual-toggle-track {
+      position: relative;
+      width: 34px;
+      height: 18px;
+      border-radius: 999px;
+      background: #cbd2d8;
+      transition: background 0.15s;
+    }
+
+    .dual-toggle-knob {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+      transition: transform 0.15s;
+    }
+
+    .dual-toggle-button[aria-checked="true"] .dual-toggle-track { background: var(--accent); }
+    .dual-toggle-button[aria-checked="true"] .dual-toggle-knob { transform: translateX(16px); }
+    .dual-toggle-text { font-size: 12px; font-weight: 650; }
+
+
     .capture-button {
       flex: 0 0 auto;
       min-height: 38px;
@@ -547,6 +592,50 @@
 
     .answer.placeholder { color: var(--muted); }
     .answer.hidden { display: none; }
+
+    .slot-list { display: grid; gap: 14px; }
+    .slot-list.dual { grid-template-columns: 1fr 1fr; }
+
+    .slot-card {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid #cbd2d8;
+      border-radius: 6px;
+      background: #fff;
+    }
+
+    .slot-header {
+      padding: 9px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      background: #f7f9fa;
+    }
+
+    .slot-model { font-size: 13px; font-weight: 700; color: #075b46; }
+    .slot-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+    .slot-actions {
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      background: #fff;
+    }
+
+    .slot-content { padding: 14px 15px 18px; }
+    .slot-content .answer { min-height: 8rem; }
+    .slot-content .loading-panel { min-height: 120px; }
+
+    @media (max-width: 760px) {
+      .slot-list.dual { grid-template-columns: 1fr; }
+    }
+
 
     .loading-panel {
       display: none;
@@ -844,6 +933,23 @@
         </div>
       </label>
       <label class="model-control">
+        <span class="control-label">双模型<span class="control-hint">两个模型一起解题</span></span>
+        <button class="dual-toggle-button" id="dualModeToggle" type="button" role="switch" aria-checked="false">
+          <span class="dual-toggle-track"><span class="dual-toggle-knob"></span></span>
+          <span class="dual-toggle-text" id="dualModeToggleText">关闭</span>
+        </button>
+      </label>
+      <label class="model-control" id="modelBControl" hidden>
+        <span class="control-label">模型 B<span class="control-hint">第二个解题模型</span></span>
+        <div class="model-picker" id="modelPickerB">
+          <button class="model-picker-toggle" id="modelPickerBToggle" type="button" aria-haspopup="listbox" aria-expanded="false">
+            <span class="model-picker-value" id="modelPickerBValue">--</span>
+            <span class="model-picker-arrow" aria-hidden="true">▾</span>
+          </button>
+          <ul class="model-picker-list" id="modelPickerBList" role="listbox" aria-label="选择模型 B" hidden></ul>
+        </div>
+      </label>
+      <label class="model-control">
         <span class="control-label">截屏方式<span class="control-hint">如何触发电脑截屏</span></span>
         <select class="model-select trigger-mode-select" id="triggerModeSelect" aria-label="选择截屏触发方式"></select>
       </label>
@@ -880,26 +986,8 @@
         <span class="panel-meta"><span class="task-model" id="taskModel">模型：--</span> · <span class="task-time" id="taskDuration">尚无任务</span> · <span id="connectionMeta">连接中</span></span>
       </div>
       <nav class="task-tabs" id="taskTabs" aria-label="解题任务"></nav>
-      <div class="task-actions">
-        <span class="task-action-status" id="taskActionStatus">选择一个任务查看详情</span>
-        <div class="task-action-buttons">
-          <button class="stop-current-task" id="stopCurrentTask" type="button" disabled>停止任务</button>
-          <button class="retry-current-task" id="retryCurrentTask" type="button" disabled>重新请求</button>
-        </div>
-      </div>
       <div class="answer-wrap">
-        <div class="error" id="errorBox" role="alert"></div>
-        <div class="result-summary" id="resultSummary"></div>
-        <div class="question-list" id="questionList"></div>
-        <div class="loading-panel" id="loadingPanel" aria-live="polite">
-          <div class="loading-message" id="loadingMessage">正在思考中</div>
-          <div class="skeleton-stack" aria-hidden="true">
-            <div class="skeleton-line"></div>
-            <div class="skeleton-line"></div>
-            <div class="skeleton-line"></div>
-          </div>
-        </div>
-        <pre class="answer placeholder" id="answer">等待模型返回内容</pre>
+        <div class="slot-list" id="slotList"></div>
       </div>
     </section>
   </main>
@@ -922,7 +1010,7 @@
       <section class="instruction-section">
         <h2>二、电脑端发起测评</h2>
         <ol>
-          <li>在页面顶部“解题模型”中选择模型；配置中标记为推荐的模型会带有推荐标识。</li>
+          <li>在页面顶部“解题模型”中选择模型；带“推荐”标识的模型由配置文件指定。</li>
           <li>在“触发方式”中选择鼠标右键单击，或鼠标左键在 0.3 秒内、相近位置双击。</li>
           <li>也可以点击右上角“点我截屏”按钮发起任务。</li>
           <li>每次触发会截取电脑整个屏幕，创建一个新的任务，不会覆盖已有任务。</li>
@@ -989,43 +1077,33 @@
       const modelPickerToggle = document.getElementById("modelPickerToggle");
       const modelPickerValue = document.getElementById("modelPickerValue");
       const modelPickerList = document.getElementById("modelPickerList");
+      const modelPickerB = document.getElementById("modelPickerB");
+      const modelPickerBToggle = document.getElementById("modelPickerBToggle");
+      const modelPickerBValue = document.getElementById("modelPickerBValue");
+      const modelPickerBList = document.getElementById("modelPickerBList");
+      const modelBControl = document.getElementById("modelBControl");
+      const dualModeToggle = document.getElementById("dualModeToggle");
+      const dualModeToggleText = document.getElementById("dualModeToggleText");
       const triggerModeSelect = document.getElementById("triggerModeSelect");
       const captureButton = document.getElementById("captureButton");
       const taskTabs = document.getElementById("taskTabs");
-      const taskActionStatus = document.getElementById("taskActionStatus");
-      const stopCurrentTask = document.getElementById("stopCurrentTask");
-      const retryCurrentTask = document.getElementById("retryCurrentTask");
       const taskModel = document.getElementById("taskModel");
       const taskDuration = document.getElementById("taskDuration");
-      const loadingPanel = document.getElementById("loadingPanel");
-      const loadingMessage = document.getElementById("loadingMessage");
-      const answer = document.getElementById("answer");
-      const resultSummary = document.getElementById("resultSummary");
-      const questionList = document.getElementById("questionList");
-      const errorBox = document.getElementById("errorBox");
+      const slotList = document.getElementById("slotList");
       const screenshot = document.getElementById("screenshot");
       const mobileQr = document.getElementById("mobileQr");
       const imageEmpty = document.getElementById("imageEmpty");
       const imageMeta = document.getElementById("imageMeta");
       let eventSource;
       let latestState = { tasks: [], active_count: 0 };
-      let selectedTaskId = null;
+      let selectedGroupKey = null;
       let highestTaskId = 0;
       let loadedImageKey = "";
       let loadingImageKey = "";
       let imageLoadGeneration = 0;
       let currentImageUrl = "";
-      const loadingMessages = ["正在思考中", "正在梳理题干", "正在计算答案", "正在核对选项", "正在整理解析"];
-      let loadingMessageIndex = 0;
-      let loadingMessageAt = Date.now();
 
       const apiUrl = (path) => `${path}?key=${encodeURIComponent(accessKey)}`;
-
-      function clearStructuredResult() {
-        resultSummary.textContent = "";
-        resultSummary.classList.remove("visible");
-        questionList.replaceChildren();
-      }
 
       function field(body, label, nextLabel) {
         const start = body.indexOf(`${label}：`);
@@ -1045,16 +1123,20 @@
         card.append(block);
       }
 
-      function renderStructuredResult(text, model) {
+      function renderStructuredResult(text, model, container) {
         const summaryLines = ["识别题目总数", "完整题目数量", "不完整题目数量"]
           .map((label) => text.match(new RegExp(`^${label}：.*$`, "m"))?.[0])
           .filter(Boolean);
         const markers = [...text.matchAll(/^题目(\d+)：\s*$/gm)];
         if (!summaryLines.length) return false;
 
-        resultSummary.textContent = summaryLines.join(" · ");
-        resultSummary.classList.add("visible");
-        questionList.replaceChildren();
+        const summary = document.createElement("div");
+        summary.className = "result-summary visible";
+        summary.textContent = summaryLines.join(" · ");
+        container.append(summary);
+
+        const list = document.createElement("div");
+        list.className = "question-list";
 
         markers.forEach((marker, index) => {
           const bodyStart = marker.index + marker[0].length;
@@ -1081,13 +1163,47 @@
           addBlock(card, "answer-block", "最终答案", finalAnswer);
           addBlock(card, "ocr-block", "OCR 题干", question);
           addBlock(card, "ocr-block", "OCR 选项", options);
-          questionList.append(card);
+          list.append(card);
         });
+        container.append(list);
         return true;
       }
 
-      function selectedTask() {
-        return latestState.tasks.find((task) => task.id === selectedTaskId) || null;
+      function buildGroups(tasks) {
+        const groups = [];
+        if (!latestState.dual_mode) {
+          tasks.forEach((task) => groups.push({ key: `t${task.id}`, tasks: [task] }));
+          return groups;
+        }
+        const byPair = new Map();
+        tasks.forEach((task) => {
+          const pid = task.pair_id != null ? task.pair_id : task.id;
+          if (!byPair.has(pid)) byPair.set(pid, []);
+          byPair.get(pid).push(task);
+        });
+        [...byPair.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .forEach(([, arr]) => {
+            arr.sort((a, b) => a.id - b.id);
+            groups.push({ key: `g${arr[0].id}`, tasks: arr });
+          });
+        return groups;
+      }
+
+      function currentGroups() {
+        return buildGroups(latestState.tasks || []);
+      }
+
+      function selectedGroup() {
+        return currentGroups().find((group) => group.key === selectedGroupKey) || null;
+      }
+
+      function groupStatus(group) {
+        const active = group.tasks.find((task) => ["solving", "queued", "capturing"].includes(task.status));
+        if (active) return active.status;
+        if (group.tasks.every((task) => task.status === "complete")) return "complete";
+        if (group.tasks.some((task) => task.status === "error")) return "error";
+        return "cancelled";
       }
 
       function durationText(task) {
@@ -1097,49 +1213,193 @@
         return `${prefix} ${seconds.toFixed(1)}s`;
       }
 
+      const statusMarks = {
+        capturing: "●",
+        queued: "●",
+        solving: "●",
+        complete: "✓",
+        error: "!",
+        cancelled: "—",
+      };
+
+      async function cancelTask(taskId) {
+        try {
+          const response = await fetch(apiUrl(`/api/task/${taskId}/cancel`), { method: "POST" });
+          if (!response.ok) throw new Error(`停止失败：${response.status}`);
+        } catch (error) {
+          statusText.textContent = error.message;
+        }
+      }
+
+      async function retryTask(taskId) {
+        try {
+          const response = await fetch(apiUrl(`/api/task/${taskId}/retry`), { method: "POST" });
+          if (!response.ok) throw new Error(`重新请求失败：${response.status}`);
+        } catch (error) {
+          statusText.textContent = error.message;
+        }
+      }
+
+      function renderSlot(task) {
+        const card = document.createElement("div");
+        card.className = "slot-card";
+
+        const header = document.createElement("div");
+        header.className = "slot-header";
+        const modelLabel = document.createElement("span");
+        modelLabel.className = "slot-model";
+        modelLabel.textContent = task.model;
+        const meta = document.createElement("span");
+        meta.className = "slot-meta";
+        meta.textContent = `${durationText(task)} · 第${task.attempt || 1}次`;
+        header.append(modelLabel, meta);
+        card.append(header);
+
+        const actions = document.createElement("div");
+        actions.className = "slot-actions";
+        const finished = ["complete", "error", "cancelled"].includes(task.status);
+        const stopBtn = document.createElement("button");
+        stopBtn.type = "button";
+        stopBtn.className = "stop-current-task";
+        stopBtn.textContent = "停止";
+        stopBtn.disabled = finished;
+        stopBtn.addEventListener("click", () => cancelTask(task.id));
+        const retryBtn = document.createElement("button");
+        retryBtn.type = "button";
+        retryBtn.className = "retry-current-task";
+        retryBtn.textContent = "重新请求";
+        retryBtn.disabled = !finished || !task.has_image;
+        retryBtn.addEventListener("click", () => retryTask(task.id));
+        actions.append(stopBtn, retryBtn);
+        card.append(actions);
+
+        const content = document.createElement("div");
+        content.className = "slot-content";
+
+        if (task.error) {
+          const errorBox = document.createElement("div");
+          errorBox.className = "error visible";
+          errorBox.textContent = task.error;
+          content.append(errorBox);
+        }
+
+        const waiting = !task.answer && ["capturing", "queued", "solving"].includes(task.status);
+        if (waiting) {
+          const loading = document.createElement("div");
+          loading.className = "loading-panel visible";
+          const msg = document.createElement("div");
+          msg.className = "loading-message";
+          msg.textContent = "正在思考中";
+          const stack = document.createElement("div");
+          stack.className = "skeleton-stack";
+          for (let i = 0; i < 4; i++) {
+            const line = document.createElement("div");
+            line.className = "skeleton-line";
+            stack.append(line);
+          }
+          loading.append(msg, stack);
+          content.append(loading);
+        } else if (task.answer && renderStructuredResult(task.answer, task.model, content)) {
+          // 结构化结果已写入 content
+        } else if (task.answer) {
+          const pre = document.createElement("pre");
+          pre.className = "answer";
+          pre.textContent = task.answer;
+          content.append(pre);
+        } else {
+          const pre = document.createElement("pre");
+          pre.className = "answer placeholder";
+          pre.textContent = task.message || "等待模型返回内容";
+          content.append(pre);
+        }
+
+        card.append(content);
+        return card;
+      }
+
+      function renderSlots(group) {
+        slotList.replaceChildren();
+        if (!group) {
+          slotList.classList.remove("dual");
+          taskModel.textContent = "模型：--";
+          taskDuration.textContent = "无任务";
+          imageMeta.textContent = "尚未截屏";
+          loadedImageKey = "";
+          loadingImageKey = "";
+          imageLoadGeneration += 1;
+          if (currentImageUrl) URL.revokeObjectURL(currentImageUrl);
+          currentImageUrl = "";
+          screenshot.removeAttribute("src");
+          screenshot.classList.remove("visible");
+          imageEmpty.hidden = false;
+          imageEmpty.textContent = "等待新的屏幕图像";
+          return;
+        }
+
+        document.body.dataset.status = groupStatus(group);
+        slotList.classList.toggle("dual", group.tasks.length > 1);
+        taskModel.textContent = group.tasks.length > 1
+          ? group.tasks.map((task) => task.model).join(" + ")
+          : `模型：${group.tasks[0].model}`;
+        taskDuration.textContent = durationText(group.tasks[0]);
+
+        const rep = group.tasks[0];
+        imageMeta.textContent = `第${rep.id}题 · ${rep.has_image ? "已发送" : "截屏中"}`;
+
+        group.tasks.forEach((task) => slotList.append(renderSlot(task)));
+
+        if (rep.has_image) {
+          loadTaskImage(rep, group.key);
+        } else {
+          loadedImageKey = "";
+          loadingImageKey = "";
+          imageLoadGeneration += 1;
+          if (currentImageUrl) URL.revokeObjectURL(currentImageUrl);
+          currentImageUrl = "";
+          screenshot.removeAttribute("src");
+          screenshot.classList.remove("visible");
+          imageEmpty.hidden = false;
+          imageEmpty.textContent = "正在截取屏幕";
+        }
+      }
+
       taskTabs.addEventListener("pointerdown", (event) => {
         const target = event.target.closest(".task-tab-main");
         if (!target) return;
-        selectedTaskId = Number(target.dataset.taskId);
+        selectedGroupKey = target.dataset.groupKey;
         loadedImageKey = "";
         loadingImageKey = "";
         imageLoadGeneration += 1;
         render(latestState, false);
       });
 
-      function renderTabs(tasks) {
+      function renderTabs(groups) {
         taskTabs.replaceChildren();
-        tasks.forEach((task) => {
+        groups.forEach((group, index) => {
+          const status = groupStatus(group);
           const tab = document.createElement("div");
-          tab.className = `task-tab${task.id === selectedTaskId ? " active" : ""}`;
-          tab.dataset.status = task.status;
-          tab.title = `第${task.id}题 · ${task.model}`;
+          tab.className = `task-tab${group.key === selectedGroupKey ? " active" : ""}`;
+          tab.dataset.status = status;
+          const first = group.tasks[0];
+          tab.title = `第${index + 1}题 · ${group.tasks.map((task) => task.model).join(" + ")}`;
 
           const selectButton = document.createElement("button");
           selectButton.type = "button";
           selectButton.className = "task-tab-main";
-          selectButton.dataset.taskId = String(task.id);
+          selectButton.dataset.groupKey = group.key;
           const dot = document.createElement("span");
           dot.className = "task-tab-dot";
           const label = document.createElement("span");
-          const elapsed = task.duration_seconds === null ? "" : ` · ${task.duration_seconds.toFixed(1)}s`;
-          const statusMarks = {
-            capturing: "●",
-            queued: "●",
-            solving: "●",
-            complete: "✓",
-            error: "!",
-            cancelled: "—",
-          };
-          label.textContent = `${statusMarks[task.status] || "·"} 第${task.id}题${elapsed}`;
+          const elapsed = first.duration_seconds === null ? "" : ` · ${first.duration_seconds.toFixed(1)}s`;
+          label.textContent = `${statusMarks[status] || "·"} 第${index + 1}题${elapsed}`;
           selectButton.append(dot, label);
           tab.append(selectButton);
           taskTabs.append(tab);
         });
-        }
+      }
 
-      async function loadTaskImage(task) {
-        const imageKey = `${task.id}:${task.image_path}`;
+      async function loadTaskImage(task, groupKey) {
+        const imageKey = `${groupKey}:${task.image_path}`;
         if (imageKey === loadedImageKey || imageKey === loadingImageKey) return;
 
         loadingImageKey = imageKey;
@@ -1161,7 +1421,7 @@
           const candidate = new Image();
           candidate.src = objectUrl;
           await candidate.decode();
-          if (generation !== imageLoadGeneration || selectedTaskId !== task.id) {
+          if (generation !== imageLoadGeneration || selectedGroupKey !== groupKey) {
             URL.revokeObjectURL(objectUrl);
             return;
           }
@@ -1173,7 +1433,7 @@
           screenshot.classList.add("visible");
           imageEmpty.hidden = true;
         } catch (error) {
-          if (generation !== imageLoadGeneration || selectedTaskId !== task.id) return;
+          if (generation !== imageLoadGeneration || selectedGroupKey !== groupKey) return;
           loadedImageKey = "";
           loadingImageKey = "";
           screenshot.classList.remove("visible");
@@ -1188,91 +1448,8 @@
           }
           imageEmpty.textContent = `第${task.id}题截图加载失败，正在重试`;
           window.setTimeout(() => {
-            if (selectedTaskId === task.id) loadTaskImage(task);
+            if (selectedGroupKey === groupKey) loadTaskImage(task, groupKey);
           }, 750);
-        }
-      }
-
-      function renderTask(task) {
-        if (!task) {
-          taskModel.textContent = "模型：--";
-          taskDuration.textContent = "无任务";
-          taskActionStatus.textContent = "请选择任务";
-          stopCurrentTask.disabled = true;
-          retryCurrentTask.disabled = true;
-          clearStructuredResult();
-          loadingPanel.classList.remove("visible");
-          answer.textContent = "等待模型返回内容";
-          answer.classList.add("placeholder");
-          answer.classList.remove("hidden");
-          errorBox.classList.remove("visible");
-          loadedImageKey = "";
-          loadingImageKey = "";
-          imageLoadGeneration += 1;
-          if (currentImageUrl) URL.revokeObjectURL(currentImageUrl);
-          currentImageUrl = "";
-          screenshot.removeAttribute("src");
-          screenshot.classList.remove("visible");
-          imageEmpty.hidden = false;
-          imageEmpty.textContent = "等待新的屏幕图像";
-          imageMeta.textContent = "尚未截屏";
-          return;
-        }
-
-        document.body.dataset.status = task.status;
-        taskModel.textContent = `模型：${task.model}`;
-        taskDuration.textContent = durationText(task);
-        imageMeta.textContent = `第${task.id}题 · ${task.has_image ? "已发送" : "截屏中"}`;
-        const finished = ["complete", "error", "cancelled"].includes(task.status);
-        stopCurrentTask.disabled = finished;
-        retryCurrentTask.disabled = !finished || !task.has_image;
-        taskActionStatus.textContent = finished
-          ? `${task.message} · 第${task.attempt || 1}次`
-          : `处理中 · 第${task.attempt || 1}次`;
-
-        const waitingForModel = !task.answer && ["capturing", "queued", "solving"].includes(task.status);
-        if (waitingForModel) {
-          clearStructuredResult();
-          loadingPanel.classList.add("visible");
-          answer.textContent = "";
-          answer.classList.add("hidden");
-        } else {
-          loadingPanel.classList.remove("visible");
-          if (task.answer && renderStructuredResult(task.answer, task.model)) {
-            answer.textContent = "";
-            answer.classList.add("hidden");
-          } else if (task.answer) {
-            clearStructuredResult();
-            answer.textContent = task.answer;
-            answer.classList.remove("placeholder", "hidden");
-          } else {
-            clearStructuredResult();
-            answer.textContent = task.message || "等待模型返回内容";
-            answer.classList.add("placeholder");
-            answer.classList.remove("hidden");
-          }
-        }
-
-        if (task.error) {
-          errorBox.textContent = task.error;
-          errorBox.classList.add("visible");
-        } else {
-          errorBox.textContent = "";
-          errorBox.classList.remove("visible");
-        }
-
-        if (task.has_image) {
-          loadTaskImage(task);
-        } else {
-          loadedImageKey = "";
-          loadingImageKey = "";
-          imageLoadGeneration += 1;
-          if (currentImageUrl) URL.revokeObjectURL(currentImageUrl);
-          currentImageUrl = "";
-          screenshot.removeAttribute("src");
-          screenshot.classList.remove("visible");
-          imageEmpty.hidden = false;
-          imageEmpty.textContent = "正在截取屏幕";
         }
       }
 
@@ -1298,17 +1475,13 @@
         return tag;
       }
 
-      function renderModelOptions(state) {
-        const models = state.available_models || [];
-        const recommended = new Set(state.recommended_models || []);
-        const selected = state.selected_model || "";
-        modelPickerValue.replaceChildren(document.createTextNode(selected || "--"));
-        if (recommended.has(selected)) modelPickerValue.append(recommendTag());
+      function renderPickerOptions(list, valueEl, selected, models, recommended) {
+        valueEl.replaceChildren(document.createTextNode(selected || "--"));
+        if (recommended.has(selected)) valueEl.append(recommendTag());
 
-        const signature = `${models.join("\n")}||${[...recommended].join(",")}`;
-        if (modelPickerList.dataset.models !== signature) {
-          modelPickerList.dataset.models = signature;
-          modelPickerList.replaceChildren();
+        if (list.dataset.models !== models.join("\n")) {
+          list.dataset.models = models.join("\n");
+          list.replaceChildren();
           models.forEach((model) => {
             const option = document.createElement("li");
             option.className = "model-picker-option";
@@ -1316,12 +1489,24 @@
             option.dataset.model = model;
             option.append(document.createTextNode(model));
             if (recommended.has(model)) option.append(recommendTag());
-            modelPickerList.append(option);
+            list.append(option);
           });
         }
-        [...modelPickerList.children].forEach((option) => {
+        [...list.children].forEach((option) => {
           option.setAttribute("aria-selected", String(option.dataset.model === selected));
         });
+      }
+
+      function renderModelOptions(state) {
+        const models = state.available_models || [];
+        const recommended = new Set(state.recommended_models || []);
+        renderPickerOptions(modelPickerList, modelPickerValue, state.selected_model || "", models, recommended);
+        renderPickerOptions(modelPickerBList, modelPickerBValue, state.selected_model_b || "", models, recommended);
+
+        const dual = !!state.dual_mode;
+        dualModeToggle.setAttribute("aria-checked", String(dual));
+        dualModeToggleText.textContent = dual ? "开启" : "关闭";
+        modelBControl.hidden = !dual;
 
         const modes = Object.entries(state.trigger_modes || {}).map(([value, label]) => ({ value, label }));
         fillSelect(triggerModeSelect, modes, state.selected_trigger_mode, triggerModeSelect.disabled);
@@ -1330,28 +1515,30 @@
       function render(state, autoSelect = true) {
         latestState = state;
         renderModelOptions(state);
+        const groups = currentGroups();
+        const newestGroup = groups[groups.length - 1];
+        const selectedExists = groups.some((group) => group.key === selectedGroupKey);
         const tasks = state.tasks || [];
-        const newestTask = tasks[tasks.length - 1];
-        const selectedExists = tasks.some((task) => task.id === selectedTaskId);
-        if (!newestTask) {
-          selectedTaskId = null;
+        const newestTaskId = tasks.length ? tasks[tasks.length - 1].id : 0;
+        if (!newestGroup) {
+          selectedGroupKey = null;
           highestTaskId = 0;
           loadedImageKey = "";
           loadingImageKey = "";
           imageLoadGeneration += 1;
-        } else if (!selectedExists || (autoSelect && newestTask.id > highestTaskId)) {
-          highestTaskId = newestTask.id;
-          selectedTaskId = newestTask.id;
+        } else if (!selectedExists || (autoSelect && newestTaskId > highestTaskId)) {
+          highestTaskId = newestTaskId;
+          selectedGroupKey = newestGroup.key;
           loadedImageKey = "";
           loadingImageKey = "";
           imageLoadGeneration += 1;
         } else {
-          highestTaskId = Math.max(highestTaskId, newestTask.id);
+          highestTaskId = Math.max(highestTaskId, newestTaskId);
         }
         statusText.textContent = state.message || "等待鼠标右键单击";
-        captureButton.disabled = false;
-        renderTabs(tasks);
-        renderTask(selectedTask());
+        captureButton.disabled = state.selected_trigger_mode === "paused";
+        renderTabs(groups);
+        renderSlots(selectedGroup());
       }
 
       function showView(view) {
@@ -1390,14 +1577,26 @@
         modelPickerToggle.setAttribute("aria-expanded", "false");
       }
 
+      function closeModelPickerB() {
+        modelPickerBList.hidden = true;
+        modelPickerBToggle.setAttribute("aria-expanded", "false");
+      }
+
       modelPickerToggle.addEventListener("click", () => {
         const willOpen = modelPickerList.hidden;
         modelPickerList.hidden = !willOpen;
         modelPickerToggle.setAttribute("aria-expanded", String(willOpen));
       });
 
+      modelPickerBToggle.addEventListener("click", () => {
+        const willOpen = modelPickerBList.hidden;
+        modelPickerBList.hidden = !willOpen;
+        modelPickerBToggle.setAttribute("aria-expanded", String(willOpen));
+      });
+
       document.addEventListener("click", (event) => {
         if (!modelPicker.contains(event.target)) closeModelPicker();
+        if (!modelPickerB.contains(event.target)) closeModelPickerB();
       });
 
       modelPickerList.addEventListener("click", async (event) => {
@@ -1418,6 +1617,45 @@
           statusText.textContent = error.message;
         } finally {
           modelPickerToggle.disabled = false;
+        }
+      });
+
+      modelPickerBList.addEventListener("click", async (event) => {
+        const option = event.target.closest(".model-picker-option");
+        if (!option) return;
+        const requestedModel = option.dataset.model;
+        closeModelPickerB();
+        modelPickerBToggle.disabled = true;
+        try {
+          const response = await fetch(apiUrl("/api/model-b"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ model: requestedModel }),
+          });
+          if (!response.ok) throw new Error(`模型切换失败：${response.status}`);
+          statusText.textContent = `模型 B 已选择 ${requestedModel}`;
+        } catch (error) {
+          statusText.textContent = error.message;
+        } finally {
+          modelPickerBToggle.disabled = false;
+        }
+      });
+
+      dualModeToggle.addEventListener("click", async () => {
+        const enabled = dualModeToggle.getAttribute("aria-checked") !== "true";
+        dualModeToggle.disabled = true;
+        try {
+          const response = await fetch(apiUrl("/api/dual-mode"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled }),
+          });
+          if (!response.ok) throw new Error(`双模型切换失败：${response.status}`);
+          statusText.textContent = enabled ? "双模型模式已开启" : "双模型模式已关闭";
+        } catch (error) {
+          statusText.textContent = error.message;
+        } finally {
+          dualModeToggle.disabled = false;
         }
       });
 
@@ -1450,56 +1688,24 @@
         });
       }
 
-      stopCurrentTask.addEventListener("click", async () => {
-        const task = selectedTask();
-        if (!task || ["complete", "error", "cancelled"].includes(task.status)) return;
-        stopCurrentTask.disabled = true;
-        try {
-          const response = await fetch(apiUrl(`/api/task/${task.id}/cancel`), { method: "POST" });
-          if (!response.ok) throw new Error(`停止失败：${response.status}`);
-        } catch (error) {
-          stopCurrentTask.disabled = false;
-          statusText.textContent = error.message;
-        }
-      });
-
-      retryCurrentTask.addEventListener("click", async () => {
-        const task = selectedTask();
-        if (!task || !["complete", "error", "cancelled"].includes(task.status) || !task.has_image) return;
-        retryCurrentTask.disabled = true;
-        try {
-          const response = await fetch(apiUrl(`/api/task/${task.id}/retry`), { method: "POST" });
-          if (!response.ok) throw new Error(`重新请求失败：${response.status}`);
-        } catch (error) {
-          retryCurrentTask.disabled = false;
-          statusText.textContent = error.message;
-        }
-      });
-
       captureButton.addEventListener("click", async () => {
         if (isMobileClient) return;
         try {
           const response = await fetch(apiUrl("/api/capture"), { method: "POST" });
           if (!response.ok) throw new Error(`触发失败：${response.status}`);
           const result = await response.json();
-          selectedTaskId = result.task_id;
+          const pairKey = latestState.dual_mode ? `g${result.task_id}` : `t${result.task_id}`;
+          selectedGroupKey = pairKey;
+          highestTaskId = Math.max(highestTaskId, Number(result.task_id));
         } catch (error) {
           statusText.textContent = error.message;
         }
       });
 
       window.setInterval(() => {
-        const task = selectedTask();
-        if (task && task.duration_seconds === null) {
-          taskDuration.textContent = durationText(task);
-        }
-        if (task && !task.answer && ["capturing", "queued", "solving"].includes(task.status)) {
-          const now = Date.now();
-          if (now - loadingMessageAt >= 1000) {
-            loadingMessageAt = now;
-            loadingMessageIndex = (loadingMessageIndex + 1) % loadingMessages.length;
-            loadingMessage.textContent = loadingMessages[loadingMessageIndex];
-          }
+        const group = selectedGroup();
+        if (group && group.tasks[0].duration_seconds === null) {
+          taskDuration.textContent = durationText(group.tasks[0]);
         }
       }, 100);
 
