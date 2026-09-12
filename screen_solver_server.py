@@ -109,6 +109,20 @@ class SharedState:
         self.selected_model_b = available_models[1] if len(available_models) > 1 else default_model
         self.dual_mode = False
         self.trigger_mode = "right_click"
+        self.crop_margins = {
+            "top": CROP_TOP_PX,
+            "right": CROP_RIGHT_PX,
+            "bottom": CROP_BOTTOM_PX,
+            "left": 0,
+        }
+
+    def set_crop_margins(self, margins: dict[str, int]) -> bool:
+        with self.condition:
+            for key in ("top", "right", "bottom", "left"):
+                if key in margins and isinstance(margins[key], int):
+                    self.crop_margins[key] = max(0, margins[key])
+            self._notify()
+            return True
 
     def set_selected_model(self, model: str) -> bool:
         with self.condition:
@@ -281,6 +295,7 @@ class SharedState:
                 "dual_mode": self.dual_mode,
                 "trigger_modes": TRIGGER_MODES,
                 "selected_trigger_mode": self.trigger_mode,
+                "crop_margins": self.crop_margins,
                 "tasks": tasks,
             }
 
@@ -421,24 +436,29 @@ def capture_full_screen(output_path: Path) -> None:
         raise RuntimeError("截屏失败：图片内容为空")
 
 
-def crop_screenshot(image_path: Path) -> Path:
-    """按预设裁掉图片顶部、右侧、底部的像素，返回裁剪后新图片的路径。"""
+def crop_screenshot(image_path: Path, margins: dict[str, int]) -> Path:
+    """按预设裁掉图片顶部、右侧、底部、左侧的像素，返回裁剪后新图片的路径。"""
     try:
         from PIL import Image
     except ImportError as error:
         raise RuntimeError("图片裁剪需要 Pillow，请先安装 requirements.txt") from error
 
+    top = margins.get("top", 0)
+    right_margin = margins.get("right", 0)
+    bottom_margin = margins.get("bottom", 0)
+    left = margins.get("left", 0)
+
     cropped_path = image_path.with_name(f"{image_path.stem}_cropped{image_path.suffix}")
     with Image.open(image_path) as image:
         width, height = image.size
-        right = width - CROP_RIGHT_PX
-        bottom = height - CROP_BOTTOM_PX
-        if right <= 0 or bottom <= CROP_TOP_PX:
+        right = width - right_margin
+        bottom = height - bottom_margin
+        if right <= left or bottom <= top:
             raise RuntimeError(
                 f"截图尺寸 {width}x{height} 过小，无法按设定裁剪"
-                f"（上 {CROP_TOP_PX}px、右 {CROP_RIGHT_PX}px、下 {CROP_BOTTOM_PX}px）"
+                f"（上 {top}、右 {right_margin}、下 {bottom_margin}、左 {left}）"
             )
-        cropped = image.crop((0, CROP_TOP_PX, right, bottom))
+        cropped = image.crop((left, top, right, bottom))
         cropped.save(cropped_path, format="PNG")
     return cropped_path
 
@@ -491,7 +511,9 @@ class ScreenSolver:
             image = screenshot_path.read_bytes()
             if not image:
                 raise RuntimeError("截屏失败：图片内容为空")
-            cropped_path = crop_screenshot(screenshot_path)
+            with self.state.condition:
+                current_margins = self.state.crop_margins.copy()
+            cropped_path = crop_screenshot(screenshot_path, current_margins)
             cropped_image = cropped_path.read_bytes()
             for task_id in task_ids:
                 self.state.update_task(
@@ -778,6 +800,20 @@ class RequestHandler(BaseHTTPRequestHandler):
                 return
             self.server.state.set_dual_mode(payload["enabled"])
             self._send_json({"dual_mode": self.server.state.dual_mode})
+            return
+
+        if path == "/api/crop-margins":
+            try:
+                content_length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(content_length) or b"{}")
+            except (ValueError, json.JSONDecodeError):
+                self._send_json({"error": "请求 JSON 无效"}, HTTPStatus.BAD_REQUEST)
+                return
+            if not isinstance(payload, dict):
+                self._send_json({"error": "格式错误"}, HTTPStatus.BAD_REQUEST)
+                return
+            self.server.state.set_crop_margins(payload)
+            self._send_json({"crop_margins": self.server.state.crop_margins})
             return
 
         if path != "/api/capture": 

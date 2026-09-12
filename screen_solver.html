@@ -263,6 +263,24 @@
 
     .trigger-mode-select { width: 178px; }
 
+    .crop-margin-inputs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .crop-input {
+      width: 44px;
+      height: 36px;
+      text-align: center;
+      border: 1px solid #c5cbd1;
+      border-radius: 5px;
+      background: #fff;
+      color: var(--text);
+      font: inherit;
+      font-size: 13px;
+    }
+    .crop-input:disabled { opacity: 0.6; }
+
     .dual-toggle-button {
       min-height: 36px;
       padding: 0 10px;
@@ -933,6 +951,15 @@
         </div>
       </label>
       <label class="model-control">
+        <span class="control-label">裁剪边距 (px)<span class="control-hint">上 左 右 下</span></span>
+        <div class="crop-margin-inputs">
+          <input type="number" id="cropTop" class="crop-input" min="0" step="10" aria-label="顶部裁剪像素">
+          <input type="number" id="cropLeft" class="crop-input" min="0" step="10" aria-label="左侧裁剪像素">
+          <input type="number" id="cropRight" class="crop-input" min="0" step="10" aria-label="右侧裁剪像素">
+          <input type="number" id="cropBottom" class="crop-input" min="0" step="10" aria-label="底部裁剪像素">
+        </div>
+      </label>
+      <label class="model-control">
         <span class="control-label">双模型<span class="control-hint">两个模型一起解题</span></span>
         <button class="dual-toggle-button" id="dualModeToggle" type="button" role="switch" aria-checked="false">
           <span class="dual-toggle-track"><span class="dual-toggle-knob"></span></span>
@@ -1094,6 +1121,7 @@
       const mobileQr = document.getElementById("mobileQr");
       const imageEmpty = document.getElementById("imageEmpty");
       const imageMeta = document.getElementById("imageMeta");
+      const cropInputs = ["cropTop", "cropBottom", "cropLeft", "cropRight"].map(id => document.getElementById(id));
       let eventSource;
       let latestState = { tasks: [], active_count: 0 };
       let selectedGroupKey = null;
@@ -1508,6 +1536,13 @@
         dualModeToggleText.textContent = dual ? "开启" : "关闭";
         modelBControl.hidden = !dual;
 
+        if (state.crop_margins) {
+          if (document.activeElement !== cropInputs[0]) cropInputs[0].value = state.crop_margins.top;
+          if (document.activeElement !== cropInputs[1]) cropInputs[1].value = state.crop_margins.bottom;
+          if (document.activeElement !== cropInputs[2]) cropInputs[2].value = state.crop_margins.left;
+          if (document.activeElement !== cropInputs[3]) cropInputs[3].value = state.crop_margins.right;
+        }
+
         const modes = Object.entries(state.trigger_modes || {}).map(([value, label]) => ({ value, label }));
         fillSelect(triggerModeSelect, modes, state.selected_trigger_mode, triggerModeSelect.disabled);
       }
@@ -1658,6 +1693,30 @@
           dualModeToggle.disabled = false;
         }
       });
+
+      let cropTimeout = null;
+      function handleCropChange() {
+        if (cropTimeout) clearTimeout(cropTimeout);
+        cropTimeout = setTimeout(async () => {
+          const payload = {
+            top: parseInt(cropInputs[0].value) || 0,
+            bottom: parseInt(cropInputs[1].value) || 0,
+            left: parseInt(cropInputs[2].value) || 0,
+            right: parseInt(cropInputs[3].value) || 0,
+          };
+          try {
+            const response = await fetch(apiUrl("/api/crop-margins"), {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            if (!response.ok) throw new Error(`边距更新失败：${response.status}`);
+          } catch (error) {
+            statusText.textContent = error.message;
+          }
+        }, 500);
+      }
+      cropInputs.forEach(input => input.addEventListener("input", handleCropChange));
 
       triggerModeSelect.addEventListener("change", async () => {
         const requestedMode = triggerModeSelect.value;
